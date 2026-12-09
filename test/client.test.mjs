@@ -165,6 +165,8 @@ function renderFixture(status, state) {
     overrides.loading !== undefined ? overrides.loading : false,
     overrides.error !== undefined ? overrides.error : null,
     overrides.busy !== undefined ? overrides.busy : null,
+    overrides.draft !== undefined ? overrides.draft : null,
+    overrides.savedNotice !== undefined ? overrides.savedNotice : false,
   ]);
   const { section } = applyBundle(react);
   return section.component({ close() {} });
@@ -264,6 +266,12 @@ function signedInStatus() {
       refreshing: false,
     },
     proxy: { direct: false, proxy: 'http://user:pass@127.0.0.1:7890', target: 'api.anthropic.com, platform.claude.com' },
+    settings: {
+      maxRetries: 512,
+      timeoutSeconds: 300,
+      defaults: { maxRetries: 512, timeoutSeconds: 300 },
+      limits: { maxRetries: { min: 0, max: 10000 }, timeoutSeconds: { min: 1, max: 3600 } },
+    },
     lastError: null,
   };
 }
@@ -493,4 +501,76 @@ test('refresh-models click POSTs the refresh-models action', async () => {
       throw new Error('unexpected fetch() during this test');
     };
   }
+});
+
+test('the retries & timeout row renders between account and models with the saved values', () => {
+  const tree = renderFixture(signedInStatus());
+  const text = visibleText(tree);
+  assert.ok(text.includes('Retries & timeout'));
+  assert.ok(text.indexOf('Account') < text.indexOf('Retries & timeout'));
+  assert.ok(text.indexOf('Retries & timeout') < text.indexOf('Refresh models'));
+  assert.ok(text.includes('Retries') && text.includes('times'));
+  assert.ok(text.includes('Timeout') && text.includes(' s'));
+  const inputs = findAll(tree, (node) => node.type === 'input');
+  assert.deepEqual(inputs.map((input) => input.props.value), ['512', '300']);
+  assert.ok(inputs.every((input) => input.props.inputMode === 'numeric'));
+  const save = findButton(tree, 'Save');
+  assert.equal(save.props.disabled, true, 'Save is disabled until a value changes');
+  assert.ok(!save.props.className.includes('primary'));
+});
+
+test('an edited, valid draft turns Save into the primary action and POSTs integers', async () => {
+  const calls = [];
+  bundle.sandbox.fetch = async (url, init) => {
+    calls.push({ url, init });
+    return { ok: true, json: async () => ({ ok: true, status: signedInStatus() }) };
+  };
+  try {
+    const tree = renderFixture(signedInStatus(), { draft: { maxRetries: '100', timeoutSeconds: ' 45 ' } });
+    const save = findButton(tree, 'Save');
+    assert.equal(save.props.disabled, false);
+    assert.ok(save.props.className.includes('dshc-oauth-button-primary'));
+    await save.props.onClick();
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(calls.length, 1);
+    assert.deepEqual(JSON.parse(calls[0].init.body), {
+      settings: { maxRetries: 100, timeoutSeconds: 45 },
+      action: 'save-settings',
+    });
+  } finally {
+    bundle.sandbox.fetch = () => {
+      throw new Error('unexpected fetch() during this test');
+    };
+  }
+});
+
+test('an out-of-range draft shows the limits, marks the field and blocks Save', () => {
+  for (const draft of [
+    { maxRetries: '-3', timeoutSeconds: '300' },
+    { maxRetries: '10001', timeoutSeconds: '300' },
+    { maxRetries: '5', timeoutSeconds: '0' },
+    { maxRetries: '5', timeoutSeconds: '1.5' },
+    { maxRetries: '', timeoutSeconds: '300' },
+  ]) {
+    const tree = renderFixture(signedInStatus(), { draft });
+    const text = visibleText(tree);
+    assert.ok(text.includes('from 0 to 10000'), JSON.stringify(draft));
+    assert.ok(text.includes('from 1 to 3600'));
+    assert.equal(findButton(tree, 'Save').props.disabled, true);
+    const invalid = findAll(tree, (node) => node.type === 'input' && node.props['aria-invalid'] === 'true');
+    assert.equal(invalid.length, 1);
+  }
+});
+
+test('a successful save shows the applies-from-next-request notice', () => {
+  const text = visibleText(renderFixture(signedInStatus(), { savedNotice: true }));
+  assert.ok(text.includes('Saved. Applies from the next request.'));
+});
+
+test('the zh dictionary carries the retries & timeout copy in seconds', () => {
+  const { locale } = applyBundle(makeReact([]));
+  const zh = locale.dictionaries.get('claude-oauth').get('zh');
+  assert.equal(zh.requestSettings, '重试与超时');
+  assert.equal(zh.unitSeconds, '秒');
+  assert.equal(zh.unitTimes, '次');
 });
