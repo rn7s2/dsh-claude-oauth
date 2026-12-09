@@ -227,7 +227,7 @@ test('exposes the plain-object LlmAdapter contract without advertising mid-conve
 
 	assert.deepEqual(adapter.providerRetryPolicy(PROVIDER_ID), {
 		mode: 'normal',
-		maxRetries: 5,
+		maxRetries: 512,
 		retryableCodes: ['EMPTY_RESPONSE', 'RATE_LIMIT', 'SERVER', 'TIMEOUT', 'TRANSPORT'],
 		initialDelayMs: 500,
 		maxDelayMs: 10_000,
