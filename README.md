@@ -115,6 +115,19 @@ offload, if the harness applies it, costs one such invalidation as well.
 Assistant thinking signatures are kept in the Harness replay envelope and
 replayed, so multi-turn tool use keeps reasoning continuity.
 
+### Retries and timeout
+
+The settings page's **Retries & timeout** row sets two values:
+
+| Setting | Default | Range | Effect |
+| --- | --- | --- | --- |
+| Retries | 512 | 0–10000 | Harness retry budget for `EMPTY_RESPONSE`, `RATE_LIMIT`, `SERVER`, `TIMEOUT`, `TRANSPORT` failures (backoff 0.5–10 s, 10% jitter) |
+| Timeout | 300 s | 1–3600 s | a streamed response silent for this long fails with `TIMEOUT` |
+
+Saving writes `settings.json` and republishes the `claude-oauth` route, so the
+Harness re-reads the retry policy; both values apply from the next request
+without a restart. Each retry is another provider request.
+
 ### Catalog
 
 Before any refresh the plugin advertises the lisp extension's static model set
@@ -134,6 +147,7 @@ Only `~/.dsh/claude-oauth/` is written:
 | `token.json` | 0600 | access/refresh tokens, expiries |
 | `account.json` | 0600 | cached email/plan for the Account row |
 | `models.json` | 0600 | last `/v1/models` catalog |
+| `settings.json` | 0600 | retries and timeout from the settings page |
 | `token.lock` | 0600 | transient refresh lock |
 
 The plugin never reads or writes `~/.claude/` (no Claude Code credential
@@ -172,5 +186,6 @@ lib/tokens.js     token file, lock, refresh
 lib/oauth.js      PKCE login flow, loopback callback, code exchange
 lib/adapter.js    Anthropic Messages adapter and Claude Code request shaping
 lib/catalog.js    /v1/models refresh, account profile, persistence
+lib/settings.js   retries/timeout settings: defaults, limits, persistence
 lib/client.js     settings.section React component (browser bundle)
 ```

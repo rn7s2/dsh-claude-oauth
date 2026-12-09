@@ -1457,6 +1457,36 @@ test('an idle stream times out with a TIMEOUT failure', async () => {
 	}
 });
 
+test('user settings drive the retry budget and the idle timeout live', async () => {
+	const settings = { maxRetries: 7, timeoutSeconds: 1 };
+	const server = await startFakeAnthropic(() => {
+		// Never respond: the settings-derived idle watchdog must fire.
+	});
+	try {
+		const { adapter } = createHarness({ __apiBaseUrl: server.url, getSettings: () => settings });
+		assert.equal(adapter.providerRetryPolicy(PROVIDER_ID).maxRetries, 7);
+		settings.maxRetries = 0;
+		assert.equal(adapter.providerRetryPolicy(PROVIDER_ID).maxRetries, 0);
+
+		const call = await adapter.prepareCall(PROVIDER_ID, 'claude-sonnet-5');
+		const started = Date.now();
+		await assert.rejects(
+			() => collect(call.stream(generateOptions())),
+			(error) => isPluginError(error, 'TIMEOUT') && /after 1000 ms/.test(error.message),
+		);
+		assert.ok(Date.now() - started < 5000, 'the 1 s setting, not the 300 s default, must apply');
+	} finally {
+		await server.close();
+	}
+});
+
+test('malformed user settings fall back to the defaults', () => {
+	const { adapter } = createHarness({ getSettings: () => ({ maxRetries: -1, timeoutSeconds: 'x' }) });
+	assert.equal(adapter.providerRetryPolicy(PROVIDER_ID).maxRetries, 512);
+	const throwing = createHarness({ getSettings: () => { throw new Error('boom'); } }).adapter;
+	assert.equal(throwing.providerRetryPolicy(PROVIDER_ID).maxRetries, 512);
+});
+
 test('stream wire requests clamp max_tokens to the model output ceiling', async () => {
 	const server = await startFakeAnthropic((record, res) =>
 		respondJson(res, 400, { type: 'error', error: { type: 'invalid_request_error', message: 'rejected for test' } }),

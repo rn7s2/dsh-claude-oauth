@@ -171,3 +171,67 @@ test('logout removes the session and the fallback catalog', async () => {
   assert.equal(body.status.models.count, 0);
   await assert.rejects(stat(join(dataDir, 'token.json')));
 });
+
+test('status reports the default request settings with their limits', async () => {
+  await rm(join(dataDir, 'settings.json'), { force: true });
+  const state = __test.createPluginState(fakeContext());
+  const handler = __test.createApiHandler(state);
+  const body = await (await handler(request({ action: 'status' }))).json();
+  assert.equal(body.status.settings.maxRetries, 512);
+  assert.equal(body.status.settings.timeoutSeconds, 300);
+  assert.deepEqual(body.status.settings.limits, {
+    maxRetries: { min: 0, max: 10000 },
+    timeoutSeconds: { min: 1, max: 3600 },
+  });
+});
+
+test('save-settings validates, persists, republishes the route and survives a restart', async () => {
+  await rm(join(dataDir, 'settings.json'), { force: true });
+  const ctx = fakeContext();
+  let replaced = 0;
+  const state = __test.createPluginState(ctx);
+  state.adapterHandle = { replace: () => { replaced += 1; } };
+  const handler = __test.createApiHandler(state);
+  await handler(request({ action: 'status' }));
+
+  for (const settings of [
+    { maxRetries: -1, timeoutSeconds: 300 },
+    { maxRetries: 10001, timeoutSeconds: 300 },
+    { maxRetries: 5, timeoutSeconds: 0 },
+    { maxRetries: 5, timeoutSeconds: 1.5 },
+    { maxRetries: '5', timeoutSeconds: 300 },
+    undefined,
+  ]) {
+    const rejected = await handler(request({ action: 'save-settings', settings }));
+    assert.equal(rejected.status, 400, JSON.stringify(settings));
+    assert.equal((await rejected.json()).error.code, ERROR_CODES.INVALID_REQUEST);
+  }
+  assert.equal(replaced, 0);
+
+  const saved = await handler(request({ action: 'save-settings', settings: { maxRetries: 9, timeoutSeconds: 45 } }));
+  assert.equal(saved.status, 200);
+  const body = await saved.json();
+  assert.equal(body.status.settings.maxRetries, 9);
+  assert.equal(body.status.settings.timeoutSeconds, 45);
+  assert.equal(replaced, 1);
+  assert.deepEqual(state.settings, { maxRetries: 9, timeoutSeconds: 45 });
+
+  const stored = JSON.parse(await readFile(join(dataDir, 'settings.json'), 'utf8'));
+  assert.deepEqual(stored, { version: 1, maxRetries: 9, timeoutSeconds: 45 });
+  assert.equal((await stat(join(dataDir, 'settings.json'))).mode & 0o777, 0o600);
+
+  const restarted = __test.createPluginState(fakeContext());
+  const after = await (await __test.createApiHandler(restarted)(request({ action: 'status' }))).json();
+  assert.equal(after.status.settings.maxRetries, 9);
+  assert.equal(after.status.settings.timeoutSeconds, 45);
+  await rm(join(dataDir, 'settings.json'), { force: true });
+});
+
+test('a corrupt or out-of-range settings file falls back per field', async () => {
+  await writeJsonFile(join(dataDir, 'settings.json'), { version: 1, maxRetries: 3, timeoutSeconds: 99999 });
+  const state = __test.createPluginState(fakeContext());
+  const body = await (await __test.createApiHandler(state)(request({ action: 'status' }))).json();
+  assert.equal(body.status.settings.maxRetries, 3);
+  assert.equal(body.status.settings.timeoutSeconds, 300);
+  await rm(join(dataDir, 'settings.json'), { force: true });
+});
