@@ -67,7 +67,7 @@ test('the fallback catalog is the lisp extension set with adaptive reasoning', (
   }
 });
 
-test('apply registers exactly one claude-oauth adapter and requests the connection service', async () => {
+test('apply registers exactly one claude-oauth adapter and requests connection and agents services', async () => {
   const ctx = fakeContext();
   const requested = [];
   ctx.inject = (dependencies) => requested.push(dependencies);
@@ -77,7 +77,45 @@ test('apply registers exactly one claude-oauth adapter and requests the connecti
   assert.deepEqual(ctx.adapters[0].providers, ['claude-oauth']);
   assert.equal(ctx.adapters[0].adapter.providerInfo('claude-oauth').name, 'Claude');
   assert.deepEqual(await ctx.adapters[0].adapter.listModels('claude-oauth'), []);
-  assert.deepEqual(requested, [['connection']]);
+  assert.deepEqual(requested, [['connection'], ['agents']]);
+});
+
+test('apply mounts and disposes the agent/request-error quota recovery listener when agents service exists', async () => {
+  const ctx = fakeContext();
+  const listeners = [];
+  const cleanups = [];
+  ctx.inject = (dependencies, callback) => {
+    if (dependencies[0] === 'agents') {
+      callback({
+        on(event, fn) {
+          const entry = { event, fn, disposed: false };
+          listeners.push(entry);
+          return () => { entry.disposed = true; };
+        },
+        effect(factory) {
+          cleanups.push(factory());
+        },
+      });
+    }
+  };
+  const { apply } = await import('../lib/index.js');
+  apply(ctx);
+  assert.equal(listeners.length, 1);
+  assert.equal(listeners[0].event, 'agent/request-error');
+  assert.equal(listeners[0].disposed, false);
+  // Short or non-claude errors delegate untouched to next().
+  let delegated = 0;
+  const result = await listeners[0].fn(
+    { provider: 'other-provider', failure: { code: 'RATE_LIMIT', providerRetryAfterMs: 60_000 } },
+    async () => {
+      delegated += 1;
+      return undefined;
+    },
+  );
+  assert.equal(result, undefined);
+  assert.equal(delegated, 1);
+  for (const cleanup of cleanups) await cleanup();
+  assert.equal(listeners[0].disposed, true);
 });
 
 test('the settings route rejects wrong method, content type, oversize and malformed bodies', async () => {

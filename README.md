@@ -126,7 +126,17 @@ The settings page's **Retries & timeout** row sets two values:
 
 Saving writes `settings.json` and republishes the `claude-oauth` route, so the
 Harness re-reads the retry policy; both values apply from the next request
-without a restart. Each retry is another provider request.
+without a restart.
+
+When Anthropic returns HTTP 429 for a rolling 5-hour quota window (carrying
+`anthropic-ratelimit-unified-reset`, `anthropic-ratelimit-unified-5h-reset`, or
+`Retry-After` between 10 s and 6 h), the plugin records a shared account-level
+cooldown and handles `agent/request-error` by waiting quietly until the reset
+instant (plus 3–10 s jitter, polled against wall-clock time so system sleep
+does not stall resumption). Standard `llm/retry` / `llm/retry-started` events
+surface the live countdown in DSH's chat UI, concurrent main and subagent turns
+pause locally without sending extra 429 traffic, and multi-day (7-day) caps
+above 6 h fail fast with the reset timestamp.
 
 ### Catalog
 
@@ -185,6 +195,7 @@ lib/index.js      Host plugin: state, settings route, login/logout, catalog
 lib/tokens.js     token file, lock, refresh
 lib/oauth.js      PKCE login flow, loopback callback, code exchange
 lib/adapter.js    Anthropic Messages adapter and Claude Code request shaping
+lib/ratelimit.js  quota 429 header parser, shared cooldown gate, agent recovery
 lib/catalog.js    /v1/models refresh, account profile, persistence
 lib/settings.js   retries/timeout settings: defaults, limits, persistence
 lib/client.js     settings.section React component (browser bundle)
