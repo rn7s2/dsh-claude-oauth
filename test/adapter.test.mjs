@@ -32,6 +32,7 @@ import {
 	PROVIDER_ID,
 	PROVIDER_NAME,
 	REQUEST_IMAGE_MAX_BYTES,
+	REQUEST_IMAGE_TARGET_BYTES,
 	REQUEST_IMAGE_MAX_PIXELS,
 } from '../lib/constants.js';
 import { PluginError, isPluginError } from '../lib/errors.js';
@@ -508,7 +509,7 @@ test('buildMessagesRequest produces the complete Claude Code request body', asyn
 	});
 	// Claude Code never sends temperature; the option is ignored rather than forwarded.
 	assert.equal('temperature' in body, false);
-	assert.deepEqual(calls[0].target, { width: 10, height: 10, maxBytes: REQUEST_IMAGE_MAX_BYTES });
+	assert.deepEqual(calls[0].target, { width: 10, height: 10, maxImageBytes: REQUEST_IMAGE_MAX_BYTES, imageTargetBytes: REQUEST_IMAGE_TARGET_BYTES });
 });
 
 test('tool mapping filters deferred declarations and supplies a neutral schema', async () => {
@@ -666,7 +667,7 @@ test('user images are prepared through the attachment service and sent as base64
 	});
 	assert.equal(calls.length, 1);
 	assert.equal(calls[0].attachment, attachment);
-	assert.deepEqual(calls[0].target, { width: 2048, height: 2048, maxBytes: REQUEST_IMAGE_MAX_BYTES });
+	assert.deepEqual(calls[0].target, { width: 2048, height: 2048, maxImageBytes: REQUEST_IMAGE_MAX_BYTES, imageTargetBytes: REQUEST_IMAGE_TARGET_BYTES });
 	assert.equal(calls[0].signal, signal);
 });
 
