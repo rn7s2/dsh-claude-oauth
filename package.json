@@ -1,12 +1,12 @@
 {
   "name": "dsh-claude-oauth",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "private": false,
   "description": "Claude OAuth sign-in and Claude model registration for the DeepSeek Harness.",
   "license": "MIT",
   "type": "module",
   "engines": {
-    "dsh": ">=0.2.2-rc.5 <0.3.0"
+    "dsh": "^0.3.0-rc.2"
   },
   "exports": {
     ".": "./lib/index.js",

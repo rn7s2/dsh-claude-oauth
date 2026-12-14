@@ -471,7 +471,7 @@ describe('catalog persistence', () => {
     assert.equal(raw.version, 1);
     assert.equal(raw.fetchedAt, fetchedAt);
     assert.deepEqual(raw.models, models);
-    assert.equal(await fileMode(modelsPath()), 0o600);
+    if (process.platform !== 'win32') assert.equal(await fileMode(modelsPath()), 0o600);
 
     assert.deepEqual(await loadCachedCatalog(), { models, fetchedAt });
   });
@@ -577,7 +577,7 @@ describe('catalog persistence', () => {
 
     const raw = JSON.parse(await readFile(accountPath(), 'utf8'));
     assert.deepEqual(raw, { version: 1, email: 'person@example.com', plan: 'max' });
-    assert.equal(await fileMode(accountPath()), 0o600);
+    if (process.platform !== 'win32') assert.equal(await fileMode(accountPath()), 0o600);
 
     assert.deepEqual(await loadCachedAccount(), account);
   });

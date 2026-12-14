@@ -23,9 +23,11 @@ one small section in **Settings → Claude**:
 
 ## Requirements
 
-- DeepSeek Harness with the `llm` service and the Web GUI (the settings route
-  uses the Harness browser connection, so it is authenticated and same-origin).
-- Node 22.21+ / 24 (the Harness runtime already provides this).
+- DeepSeek Harness **0.3.0-rc.2+** (below 0.4.0) with the `llm` service and the
+  Web GUI (the settings route uses the Harness browser connection, so it is
+  authenticated and same-origin).
+- Node 24.22.3+ (24.x line) or 26.13.1+ (the Harness runtime already provides
+  this).
 - No npm dependencies; no build step.
 
 ## Install
