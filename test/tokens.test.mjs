@@ -142,8 +142,10 @@ test('writeTokens round-trips the canonical record with private file modes', asy
 
   assert.equal(stored, undefined);
   assert.deepEqual(await readTokens(), tokenRecord());
-  assert.equal((await stat(tokenFilePath())).mode & 0o777, 0o600);
-  assert.equal((await stat(dataDir)).mode & 0o777, 0o700);
+  if (process.platform !== 'win32') {
+    assert.equal((await stat(tokenFilePath())).mode & 0o777, 0o600);
+    assert.equal((await stat(dataDir)).mode & 0o777, 0o700);
+  }
   assert.deepEqual(await readdir(dataDir), ['token.json']);
 
   const parsed = JSON.parse(await readFile(tokenFilePath(), 'utf8'));
@@ -161,7 +163,9 @@ test('writeTokens round-trips the canonical record with private file modes', asy
   // A second write replaces the file atomically and keeps it private.
   await writeTokens(tokenRecord({ accessToken: 'sk-ant-oat01-second-access' }));
   assert.equal((await readTokens()).accessToken, 'sk-ant-oat01-second-access');
-  assert.equal((await stat(tokenFilePath())).mode & 0o777, 0o600);
+  if (process.platform !== 'win32') {
+    assert.equal((await stat(tokenFilePath())).mode & 0o777, 0o600);
+  }
   assert.deepEqual(await readdir(dataDir), ['token.json']);
 });
 
@@ -205,6 +209,10 @@ test('readTokens maps corrupt or schema-invalid records to TOKEN_EXPIRED', async
 });
 
 test('readTokens maps an unreadable token file to TOKEN_EXPIRED', async (t) => {
+  if (process.platform === 'win32') {
+    t.skip('POSIX file permissions are not enforced on Windows');
+    return;
+  }
   await makeHome(t);
   if (typeof process.getuid === 'function' && process.getuid() === 0) {
     t.skip('file permission checks are meaningless as root');
@@ -334,8 +342,10 @@ test('ensureAccessToken refreshes proactively and persists the rotated record', 
   assert.equal(stored.refreshTokenExpiresAt, NOW + 30 * 24 * 3600 * SECOND);
   assert.equal(stored.scopes, 'user:inference');
   assert.equal(stored.obtainedAt, NOW);
-  assert.equal((await stat(tokenFilePath())).mode & 0o777, 0o600);
-  assert.equal((await stat(dataDir)).mode & 0o777, 0o700);
+  if (process.platform !== 'win32') {
+    assert.equal((await stat(tokenFilePath())).mode & 0o777, 0o600);
+    assert.equal((await stat(dataDir)).mode & 0o777, 0o700);
+  }
   assert.deepEqual(await readdir(dataDir), ['token.json']);
 });
 

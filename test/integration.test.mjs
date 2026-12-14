@@ -193,8 +193,10 @@ test('a stored token makes status signed in and registers the fallback catalog',
   assert.equal(sonnet.maxTokens, 128_000);
   assert.deepEqual(sonnet.input, ['text', 'image']);
   assert.ok(!('accessToken' in sonnet), 'model display rows must not expose secrets');
-  const mode = (await stat(join(dataDir, 'token.json'))).mode & 0o777;
-  assert.equal(mode, 0o600);
+  if (process.platform !== 'win32') {
+    const mode = (await stat(join(dataDir, 'token.json'))).mode & 0o777;
+    assert.equal(mode, 0o600);
+  }
   const stored = JSON.parse(await readFile(join(dataDir, 'token.json'), 'utf8'));
   assert.equal(stored.version, 1);
   assert.equal(stored.accessToken, `sk-ant-oat-${'a'.repeat(40)}`);
@@ -256,7 +258,9 @@ test('save-settings validates, persists, republishes the route and survives a re
 
   const stored = JSON.parse(await readFile(join(dataDir, 'settings.json'), 'utf8'));
   assert.deepEqual(stored, { version: 1, maxRetries: 9, timeoutSeconds: 45 });
-  assert.equal((await stat(join(dataDir, 'settings.json'))).mode & 0o777, 0o600);
+  if (process.platform !== 'win32') {
+    assert.equal((await stat(join(dataDir, 'settings.json'))).mode & 0o777, 0o600);
+  }
 
   const restarted = __test.createPluginState(fakeContext());
   const after = await (await __test.createApiHandler(restarted)(request({ action: 'status' }))).json();
